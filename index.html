@@ -1,18 +1,103 @@
 <!DOCTYPE html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>우리집 LED</title>
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<h1>우리집 LED</h1>
-<button onclick="send('on')">켜기</button>
-<button onclick="send('off')">끄기</button>
-<p id="state">연결 중…</p>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>아두이노 리모컨</title>
+<script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+body{font-family:sans-serif;margin:0;padding:16px;background:#f4f4f6;color:#222;text-align:center}
+.wrap{max-width:420px;margin:0 auto}
+h1{font-size:22px;margin:6px 0 12px}
+button{display:block;width:100%;margin:10px 0;padding:18px;font-size:19px;
+border:2px solid #ccc;border-radius:14px;background:#fff;color:#222}
+button.on{background:#27ae60;color:#fff;border-color:#27ae60}
+#next{background:#2b7de9;color:#fff;border-color:#2b7de9;font-size:21px}
+#off{color:#c0392b;border-color:#c0392b}
+.sec{text-align:left;font-size:14px;color:#666;margin:16px 4px 0}
+.panel{background:#1e1e24;color:#eee;border-radius:14px;padding:14px;margin:12px 0;text-align:left}
+#net{font-size:13px;color:#aaa;margin-bottom:6px}
+#mode{font-size:17px;margin-bottom:10px}
+.row{display:flex;align-items:center;margin:6px 0;font-size:16px}
+.dot{width:20px;height:20px;border-radius:50%;background:#444;margin-right:10px}
+.dot.on{background:#ffd23f;box-shadow:0 0 8px #ffd23f}
+#log{font-family:monospace;font-size:13px;color:#9fd39f;border-top:1px solid #333;margin-top:10px;padding-top:8px;min-height:40px}
+</style></head><body><div class="wrap">
+<h1>아두이노 리모컨</h1>
+
+<div class="panel">
+  <div id="net">서버 연결 중...</div>
+  <div id="mode">아두이노 상태 기다리는 중...</div>
+  <div class="row"><span id="s7" class="dot"></span><span id="t7">D7 LED</span></div>
+  <div class="row"><span id="s8" class="dot"></span><span id="t8">D8 LED</span></div>
+  <div class="row"><span id="s9" class="dot"></span><span id="t9">D9 부저</span></div>
+  <div id="log"></div>
+</div>
+
+<button id="next" onclick="cmd('next')">다음 ▶ (스위치와 같음)</button>
+
+<div class="sec">포트 따로 켜기/끄기</div>
+<button id="p7" onclick="cmd('t7')">D7 LED 켜기</button>
+<button id="p8" onclick="cmd('t8')">D8 LED 깜빡임</button>
+<button id="p9" onclick="cmd('t9')">D9 부저 도레미</button>
+<button id="off" onclick="cmd('off')">모두 끄기</button>
+</div>
 <script>
-  // 아래 주소와 비밀번호를 HiveMQ Cloud에서 만든 값으로 바꾸세요
-  const client = mqtt.connect("wss://클러스터주소.hivemq.cloud:8884/mqtt", {
-    username: "web", password: "웹전용비밀번호"
-  });
-  client.on("connect", () => state.textContent = "연결됨");
-  client.on("error", () => state.textContent = "연결 실패: 주소와 비밀번호를 확인하세요");
-  function send(cmd) { client.publish("home/led", cmd); }
-</script>
+// ===== 여기만 바꾸세요 (HiveMQ Cloud에서 만든 값) =====
+const BROKER = "wss://클러스터주소.s1.eu.hivemq.cloud:8884/mqtt";
+const USER   = "web";               // 웹 전용 계정 (아두이노 계정과 다르게)
+const PASS   = "웹전용비밀번호";
+// 토픽 (아두이노 코드와 똑같아야 함)
+const T_CMD    = "r4remote/cmd";
+const T_STATUS = "r4remote/status";
+const T_ONLINE = "r4remote/online";
+// =====================================================
+
+const $=id=>document.getElementById(id);
+const modeNames=["대기 (모두 꺼짐)","모드 1","모드 2","모드 3"];
+const onText={7:'D7 LED 켜짐',8:'D8 LED 깜빡임',9:'D9 부저 도레미'};
+const offText={7:'D7 LED 꺼짐',8:'D8 LED 꺼짐',9:'D9 부저 꺼짐'};
+let prev=null;
+let serverOk=false, boardOnline=null;
+
+function log(t){
+  const r=document.createElement('div');
+  r.textContent=new Date().toLocaleTimeString('ko-KR',{hour12:false})+'  '+t;
+  $('log').prepend(r);
+  while($('log').children.length>6) $('log').lastChild.remove();
+}
+function showNet(){
+  let t=serverOk?'서버 연결됨':'서버에 연결 중...';
+  if(serverOk&&boardOnline===true) t+=' · 아두이노 온라인';
+  if(serverOk&&boardOnline===false) t+=' · 아두이노 꺼짐 (전원·와이파이 확인)';
+  $('net').textContent=t;
+}
+function show(d){
+  $('mode').textContent='스위치 모드: '+(modeNames[d.mode]||d.mode);
+  for(const p of [7,8,9]){
+    const on=d['d'+p]==1;
+    $('s'+p).className='dot'+(on?' on':'');
+    $('t'+p).textContent=on?onText[p]:offText[p];
+    $('p'+p).className=on?'on':'';
+    if(prev && prev['d'+p]!=d['d'+p]) log(on?onText[p]:offText[p]);
+  }
+  prev=d;
+}
+
+const client=mqtt.connect(BROKER,{username:USER,password:PASS,reconnectPeriod:3000});
+client.on('connect',()=>{
+  serverOk=true; showNet();
+  client.subscribe([T_STATUS,T_ONLINE]);       // 아두이노 상태와 접속 여부 받기
+});
+client.on('close',()=>{serverOk=false; showNet();});
+client.on('error',()=>{$('net').textContent='서버 연결 실패: 주소·아이디·비밀번호를 확인하세요';});
+client.on('message',(topic,payload)=>{
+  const text=payload.toString();
+  if(topic===T_STATUS){ try{ show(JSON.parse(text)); }catch(e){} }
+  if(topic===T_ONLINE){ boardOnline=(text==='1'); showNet(); }
+});
+
+// 버튼 -> 아두이노로 명령 보내기
+function cmd(c){
+  if(!client.connected){ log('서버에 연결되지 않아 보내지 못함'); return; }
+  client.publish(T_CMD,c);
+}
+</script></body></html>
