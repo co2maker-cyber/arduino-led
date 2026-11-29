@@ -41,15 +41,15 @@ button.on{background:#27ae60;color:#fff;border-color:#27ae60}
 <button id="off" onclick="cmd('off')">모두 끄기</button>
 </div>
 <script>
-// ===== 여기만 바꾸세요 (HiveMQ Cloud에서 만든 값) =====
-const BROKER = "wss://클러스터주소.s1.eu.hivemq.cloud:8884/mqtt";
-const USER   = "web";               // 웹 전용 계정 (아두이노 계정과 다르게)
-const PASS   = "웹전용비밀번호";
-// 토픽 (아두이노 코드와 똑같아야 함)
-const T_CMD    = "r4remote/cmd";
-const T_STATUS = "r4remote/status";
-const T_ONLINE = "r4remote/online";
-// =====================================================
+// ===== 여기만 바꾸세요 =====
+const REMOTE_ID = "abcd1234";   // 아두이노 코드의 REMOTE_ID와 똑같이
+// ==========================
+// 주소 뒤에 ?id=내ID 를 붙여 열면 그 ID로 접속합니다. 예) .../?id=abcd1234
+const ID = new URLSearchParams(location.search).get('id') || REMOTE_ID;
+const BROKER   = "wss://broker.hivemq.com:8884/mqtt";   // 무료 공개 서버 (가입 필요 없음)
+const T_CMD    = "r4remote/" + ID + "/cmd";
+const T_STATUS = "r4remote/" + ID + "/status";
+const T_ONLINE = "r4remote/" + ID + "/online";
 
 const $=id=>document.getElementById(id);
 const modeNames=["대기 (모두 꺼짐)","모드 1","모드 2","모드 3"];
@@ -65,7 +65,7 @@ function log(t){
   while($('log').children.length>6) $('log').lastChild.remove();
 }
 function showNet(){
-  let t=serverOk?'서버 연결됨':'서버에 연결 중...';
+  let t=(serverOk?'서버 연결됨':'서버에 연결 중...')+' · ID '+ID;
   if(serverOk&&boardOnline===true) t+=' · 아두이노 온라인';
   if(serverOk&&boardOnline===false) t+=' · 아두이노 꺼짐 (전원·와이파이 확인)';
   $('net').textContent=t;
@@ -82,13 +82,13 @@ function show(d){
   prev=d;
 }
 
-const client=mqtt.connect(BROKER,{username:USER,password:PASS,reconnectPeriod:3000});
+const client=mqtt.connect(BROKER,{reconnectPeriod:3000});
 client.on('connect',()=>{
   serverOk=true; showNet();
   client.subscribe([T_STATUS,T_ONLINE]);       // 아두이노 상태와 접속 여부 받기
 });
 client.on('close',()=>{serverOk=false; showNet();});
-client.on('error',()=>{$('net').textContent='서버 연결 실패: 주소·아이디·비밀번호를 확인하세요';});
+client.on('error',()=>{$('net').textContent='서버 연결 실패: 학교 와이파이라면 휴대폰 데이터로 열어 보세요';});
 client.on('message',(topic,payload)=>{
   const text=payload.toString();
   if(topic===T_STATUS){ try{ show(JSON.parse(text)); }catch(e){} }
