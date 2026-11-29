@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집 LED</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<h1>우리집 LED</h1>
+<button onclick="send('on')">켜기</button>
+<button onclick="send('off')">끄기</button>
+<p id="state">연결 중…</p>
+<script>
+  // 아래 주소와 비밀번호를 HiveMQ Cloud에서 만든 값으로 바꾸세요
+  const client = mqtt.connect("wss://클러스터주소.hivemq.cloud:8884/mqtt", {
+    username: "web", password: "웹전용비밀번호"
+  });
+  client.on("connect", () => state.textContent = "연결됨");
+  client.on("error", () => state.textContent = "연결 실패: 주소와 비밀번호를 확인하세요");
+  function send(cmd) { client.publish("home/led", cmd); }
+</script>
